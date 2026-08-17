@@ -1,0 +1,1 @@
+ALTER TABLE `sellerSubmissions` MODIFY COLUMN `signature` longtext;

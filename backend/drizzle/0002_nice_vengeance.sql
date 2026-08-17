@@ -1,0 +1,23 @@
+CREATE TABLE `sellerSubmissions` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`firstName` varchar(255) NOT NULL,
+	`lastName` varchar(255) NOT NULL,
+	`country` varchar(255) NOT NULL,
+	`address1` text NOT NULL,
+	`address2` text,
+	`city` varchar(255) NOT NULL,
+	`state` varchar(255) NOT NULL,
+	`postalCode` varchar(50) NOT NULL,
+	`phone` varchar(50) NOT NULL,
+	`email` varchar(320) NOT NULL,
+	`instagram` varchar(255) NOT NULL,
+	`payoutMethod` varchar(100) NOT NULL,
+	`paymentAddress` text NOT NULL,
+	`items` text NOT NULL,
+	`itemPhotos` text NOT NULL,
+	`notes` text,
+	`signature` text NOT NULL,
+	`agreedToTerms` int NOT NULL DEFAULT 1,
+	`createdAt` timestamp NOT NULL DEFAULT (now()),
+	CONSTRAINT `sellerSubmissions_id` PRIMARY KEY(`id`)
+);

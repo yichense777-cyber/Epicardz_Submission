@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+frontend/dist/
+backend/dist/
+
+# CDK
+infra/cdk.out/
+infra/*.d.ts
+infra/*.js
+!infra/jest.config.js
+
+# Env files - never commit real credentials
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor/OS
+.DS_Store
+.vscode/
+*.swp
+
+# Test artifacts from the original Manus export (kept out of the clean repo)
+*.pdf

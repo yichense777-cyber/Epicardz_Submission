@@ -1,0 +1,1 @@
+ALTER TABLE `formSubmissions` MODIFY COLUMN `signature` text;

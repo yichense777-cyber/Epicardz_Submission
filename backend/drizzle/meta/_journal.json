@@ -1,0 +1,76 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1768286524944,
+      "tag": "0000_next_hellcat",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1768286777365,
+      "tag": "0001_flippant_harrier",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1768336478320,
+      "tag": "0002_nice_vengeance",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1768338858716,
+      "tag": "0003_broken_ares",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1768412978675,
+      "tag": "0004_last_medusa",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1768418388429,
+      "tag": "0005_military_nocturne",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1774199745718,
+      "tag": "0006_nice_psynapse",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1774214830259,
+      "tag": "0007_nostalgic_peter_quill",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1774214950070,
+      "tag": "0008_serious_vengeance",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1774217076965,
+      "tag": "0009_messy_bloodstrike",
+      "breakpoints": true
+    }
+  ]
+}
