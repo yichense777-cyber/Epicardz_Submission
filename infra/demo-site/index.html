@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Epicardz — v2 Infra Demo</title>
+  <style>
+    :root {
+      --primary: #3d5a99;
+      --background: #f2f2f2;
+      --card: #ffffff;
+      --foreground: #3f3f3f;
+      --muted: #6b6b6b;
+      --border: #e2e2e2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      min-height: 100vh;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+      padding: 1.5rem 1rem;
+      text-align: center;
+    }
+    header img { height: 56px; width: auto; }
+    main {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 3rem 1rem;
+      text-align: center;
+    }
+    h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 0.75rem; }
+    p.subtitle { color: var(--muted); font-size: 1.05rem; margin-bottom: 2rem; }
+    .card {
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 0.5rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+      padding: 2rem;
+    }
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 0.375rem;
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.9; }
+    #count-label { margin-top: 1rem; color: var(--muted); font-size: 0.95rem; }
+    .badge {
+      display: inline-block;
+      margin-top: 2.5rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.35rem 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/images/epicardz-logo.png" alt="Epicardz" />
+  </header>
+  <main>
+    <div class="card">
+      <h1>Infra Validation Demo</h1>
+      <p class="subtitle">
+        Throwaway page — proves ACM, CloudFront, S3, and Route 53 are wired
+        up correctly under the real epicardz.com domain before Phase 5
+        depends on it.
+      </p>
+      <button id="click-btn" type="button">Click to test</button>
+      <div id="count-label">Not clicked yet</div>
+    </div>
+    <div class="badge">Served via CloudFront + S3 · v2-demo.epicardz.com</div>
+  </main>
+  <script>
+    let count = 0;
+    const label = document.getElementById("count-label");
+    document.getElementById("click-btn").addEventListener("click", () => {
+      count += 1;
+      label.textContent = "Clicked " + count + " time" + (count === 1 ? "" : "s") + " — JS is running client-side.";
+    });
+  </script>
+</body>
+</html>

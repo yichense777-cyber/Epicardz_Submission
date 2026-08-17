@@ -145,10 +145,13 @@ Phase 5 could actually work as written.
 - **Deployed.** Hosted zone `Z09924832K4LA6LK8LPWF`, nameservers:
   `ns-2.awsdns-00.com`, `ns-579.awsdns-08.net`, `ns-1055.awsdns-03.org`,
   `ns-1589.awsdns-06.co.uk`.
-- **Pending, only you can do this:** update `epicardz.com`'s nameservers to
-  the four above at your registrar (likely Squarespace Domains). Propagation
-  can take up to ~48h depending on cached TTLs. Don't delete the old Google
-  Cloud DNS zone until Route 53 is confirmed authoritative.
+- **Done.** Nameservers updated at the registrar (Squarespace Domains) and
+  verified propagated — confirmed both via a public resolver and directly
+  against the authoritative `.com` registry servers (`a.gtld-servers.net`),
+  so the delegation itself has updated, not just a cache. Apex, `www`, and
+  `form.epicardz.com` all still resolve exactly as before (form still hits
+  Manus) — zero visible change to site visitors. Safe to retire the old
+  Google Cloud DNS zone once you're comfortable, no rush.
 
 Once nameservers have cut over, `route53.HostedZone.fromLookup()` in CDK can
 target this zone for the §3.5 demo cert, Phase 2's SES identity, and Phase
@@ -196,6 +199,17 @@ valid cert, serves the dummy page from S3 via CloudFront, and the button
 works. Once confirmed, either `cdk destroy` this demo stack or leave it
 running as a cheap standing sanity-check — your call, cost is negligible
 (§9).
+
+**✅ Done.** `infra/lib/demo-stack.ts` (stack `Epicardz-Demo`) deployed
+clean: ACM cert for `v2-demo.epicardz.com` requested and DNS-validated
+automatically against the `Epicardz-Dns` hosted zone (~2.5 min, zero manual
+steps), CloudFront distribution + S3 origin came up, Route 53 alias record
+created. Verified live: `curl -I` returns `200` over HTTPS with a valid
+cert, the page renders the expected content, and clicking the button
+updates the counter client-side (`Clicked 1 time — JS is running
+client-side.`) with no console errors. Every layer Phase 5's cutover
+depends on — ACM validation, CloudFront, S3, Route 53 alias — is now
+proven against the real domain.
 
 Succeeding here also directly de-risks Phase 5 §7, since it's the same
 cert/CDN/DNS automation exercised early instead of for the first time

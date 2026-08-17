@@ -7,6 +7,7 @@ import { AuthStack } from "../lib/auth-stack";
 import { ApiStack } from "../lib/api-stack";
 import { FrontendStack } from "../lib/frontend-stack";
 import { DnsStack } from "../lib/dns-stack";
+import { DemoStack } from "../lib/demo-stack";
 
 const app = new cdk.App();
 
@@ -15,7 +16,9 @@ const env = {
   region: process.env.CDK_DEFAULT_REGION ?? "us-east-1",
 };
 
-new DnsStack(app, "Epicardz-Dns", { env });
+const dnsStack = new DnsStack(app, "Epicardz-Dns", { env });
+
+new DemoStack(app, "Epicardz-Demo", { env, hostedZone: dnsStack.hostedZone });
 
 const dataStack = new DataStack(app, "Epicardz-Data", { env });
 const storageStack = new StorageStack(app, "Epicardz-Storage", { env });
