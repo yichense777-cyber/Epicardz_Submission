@@ -3,12 +3,18 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { z } from "zod";
-import { getDb } from "./db";
-import { formSubmissions, sellerSubmissions, fanaticsSubmissions } from "../drizzle/schema";
-import { sql } from "drizzle-orm";
+import { ulid } from "ulid";
+import {
+  insertBuyerSubmission,
+  setBuyerSubmissionPdfUrl,
+  insertSellerSubmission,
+  setSellerSubmissionPdfUrl,
+  insertFanaticsSubmission,
+  setFanaticsSubmissionPdfUrl,
+} from "./db";
 import { generatePDFBuffer } from "./pdfGenerator";
 import { sendFormSubmissionEmail } from "./emailService";
-import { storagePut } from "./storage";
+import { storagePut, storagePutBase64 } from "./storage";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -55,13 +61,16 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        const db = await getDb();
-        if (!db) {
-          throw new Error("Database not available");
-        }
+        const submissionId = ulid();
+        const createdAt = new Date().toISOString();
 
-        // Insert into database
-        const [result] = await db.insert(formSubmissions).values({
+        // Signature stays base64 in the S3 object; DynamoDB only gets the key.
+        const signatureKey = input.signature
+          ? await storagePutBase64(`signatures/${submissionId}`, input.signature)
+          : null;
+
+        await insertBuyerSubmission({
+          submissionId,
           firstName: input.firstName,
           lastName: input.lastName,
           country: input.country,
@@ -77,15 +86,16 @@ export const appRouter = router({
           insuranceAmount: input.insuranceAmount || null,
           customsValue: input.customsValue || null,
           signatureRequired: input.signatureRequired,
-          items: JSON.stringify(input.items),
+          items: input.items,
           notes: input.notes || null,
-          signature: input.signature || null,
-          agreedToTerms: input.agreedToTerms ? 1 : 0,
-        }).$returningId();
-        
-        const submissionId = result?.id || 0;
+          signature: signatureKey,
+          pdfUrl: null,
+          agreedToTerms: input.agreedToTerms,
+          createdAt,
+        });
 
-        // Generate PDF
+        // Generate PDF (still fed the original base64 signature - the S3
+        // round-trip above is for storage, not for the PDF renderer).
         const pdfBuffer = await generatePDFBuffer({
           firstName: input.firstName,
           lastName: input.lastName,
@@ -112,16 +122,13 @@ export const appRouter = router({
         let pdfUrl: string | undefined;
         try {
           const suffix = Math.random().toString(36).slice(2, 8);
-          const { url } = await storagePut(
+          const { key } = await storagePut(
             `pdfs/buyer-${submissionId}-${suffix}.pdf`,
             pdfBuffer,
             "application/pdf"
           );
-          pdfUrl = url;
-          // Update database with pdfUrl
-          await db.update(formSubmissions)
-            .set({ pdfUrl })
-            .where(sql`id = ${submissionId}`);
+          pdfUrl = key;
+          await setBuyerSubmissionPdfUrl(submissionId, pdfUrl);
         } catch (s3Error) {
           console.error("Failed to upload PDF to S3:", s3Error);
         }
@@ -153,7 +160,7 @@ export const appRouter = router({
           );
         } catch (emailError) {
           console.error("Failed to send email notification:", emailError);
-          // Continue anyway - submission is already saved in database
+          // Continue anyway - submission is already saved
         }
 
         return {
@@ -194,15 +201,28 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        const db = await getDb();
-        if (!db) {
-          throw new Error("Database not available");
+        const submissionId = ulid();
+        const createdAt = new Date().toISOString();
+
+        let signatureKey: string | null = null;
+        let photoKeys: string[] = [];
+        try {
+          signatureKey = input.signature
+            ? await storagePutBase64(`signatures/${submissionId}`, input.signature)
+            : null;
+          photoKeys = await Promise.all(
+            input.itemPhotos.map((photo, index) =>
+              storagePutBase64(`photos/${submissionId}/${index}`, photo)
+            )
+          );
+        } catch (error) {
+          console.error("[Seller Form] Failed to upload photos/signature to S3:", error);
+          throw error;
         }
 
-        // Insert into database
-        let submissionId = 0;
         try {
-          const [result] = await db.insert(sellerSubmissions).values({
+          await insertSellerSubmission({
+            submissionId,
             firstName: input.firstName,
             lastName: input.lastName,
             country: input.country,
@@ -216,14 +236,14 @@ export const appRouter = router({
             instagram: input.instagram || null,
             payoutMethod: input.payoutMethod,
             paymentAddress: input.paymentAddress,
-            items: JSON.stringify(input.items),
-            itemPhotos: JSON.stringify(input.itemPhotos),
+            items: input.items,
+            itemPhotos: photoKeys,
             notes: input.notes || null,
-            signature: input.signature || null,
-            agreedToTerms: input.agreedToTerms ? 1 : 0,
-          }).$returningId();
-          
-          submissionId = result?.id || 0;
+            signature: signatureKey,
+            pdfUrl: null,
+            agreedToTerms: input.agreedToTerms,
+            createdAt,
+          });
         } catch (error) {
           console.error("[Seller Form] Database insert error:", error);
           console.error("[Seller Form] Input data:", {
@@ -236,12 +256,7 @@ export const appRouter = router({
           throw error;
         }
 
-        // Send email notification to owner
-        const itemsList = input.items
-          .map((item, i) => `${i + 1}. ${item.name} - ${item.price}`)
-          .join("\n");
-
-        // Generate PDF for seller
+        // Generate PDF for seller (still fed the original base64 photos)
         const { generateSellerPDF } = await import("./sellerPdfGenerator");
         const pdfBuffer = await generateSellerPDF({
           firstName: input.firstName,
@@ -268,15 +283,13 @@ export const appRouter = router({
         let pdfUrl: string | undefined;
         try {
           const suffix = Math.random().toString(36).slice(2, 8);
-          const { url } = await storagePut(
+          const { key } = await storagePut(
             `pdfs/seller-${submissionId}-${suffix}.pdf`,
             pdfBuffer,
             "application/pdf"
           );
-          pdfUrl = url;
-          await db.update(sellerSubmissions)
-            .set({ pdfUrl })
-            .where(sql`id = ${submissionId}`);
+          pdfUrl = key;
+          await setSellerSubmissionPdfUrl(submissionId, pdfUrl);
         } catch (s3Error) {
           console.error("Failed to upload seller PDF to S3:", s3Error);
         }
@@ -308,7 +321,7 @@ export const appRouter = router({
           );
         } catch (emailError) {
           console.error("Failed to send seller email notification:", emailError);
-          // Continue anyway - submission is already saved in database
+          // Continue anyway - submission is already saved
         }
 
         return {
@@ -346,29 +359,33 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        const db = await getDb();
-        if (!db) {
-          throw new Error("Database not available");
-        }
+        const submissionId = ulid();
+        const createdAt = new Date().toISOString();
 
-        // Insert into database
-        const [result] = await db.insert(fanaticsSubmissions).values({
+        const photoKeys = await Promise.all(
+          input.itemPhotos.map((photo, index) =>
+            storagePutBase64(`photos/${submissionId}/${index}`, photo)
+          )
+        );
+
+        await insertFanaticsSubmission({
+          submissionId,
           firstName: input.firstName,
           lastName: input.lastName,
           email: input.email,
           instagram: input.instagram || null,
-          cardDetails: JSON.stringify(input.cardDetails),
+          cardDetails: input.cardDetails,
           totalEstimatedValue: input.totalEstimatedValue,
-          itemPhotos: JSON.stringify(input.itemPhotos),
+          itemPhotos: photoKeys,
           shippingTrackingNumber: input.shippingTrackingNumber,
           payoutMethod: input.payoutMethod,
           paymentInfo: input.paymentInfo,
-          agreedToTerms: input.agreedToTerms ? 1 : 0,
-        }).$returningId();
+          pdfUrl: null,
+          agreedToTerms: input.agreedToTerms,
+          createdAt,
+        });
 
-        const submissionId = result?.id || 0;
-
-        // Generate PDF
+        // Generate PDF (still fed the original base64 photos)
         const { generateFanaticsPDF } = await import("./fanaticsPdfGenerator");
         const pdfBuffer = await generateFanaticsPDF({
           firstName: input.firstName,
@@ -388,15 +405,13 @@ export const appRouter = router({
         let pdfUrl: string | undefined;
         try {
           const suffix = Math.random().toString(36).slice(2, 8);
-          const { url } = await storagePut(
+          const { key } = await storagePut(
             `pdfs/fanatics-${submissionId}-${suffix}.pdf`,
             pdfBuffer,
             "application/pdf"
           );
-          pdfUrl = url;
-          await db.update(fanaticsSubmissions)
-            .set({ pdfUrl })
-            .where(sql`id = ${submissionId}`);
+          pdfUrl = key;
+          await setFanaticsSubmissionPdfUrl(submissionId, pdfUrl);
         } catch (s3Error) {
           console.error("Failed to upload Fanatics PDF to S3:", s3Error);
         }

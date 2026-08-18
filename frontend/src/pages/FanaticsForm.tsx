@@ -65,7 +65,7 @@ export default function FanaticsForm() {
   };
 
   const submitMutation = trpc.fanatics.submitFanatics.useMutation({
-    onSuccess: (data: { submissionId: number; pdfUrl?: string }) => {
+    onSuccess: (data: { submissionId: string; pdfUrl?: string }) => {
       setIsSubmitting(false);
       // Save pdfUrl to sessionStorage so the success page can offer direct download
       sessionStorage.setItem("submissionData", JSON.stringify({ pdfUrl: data.pdfUrl, formType: "fanatics" }));

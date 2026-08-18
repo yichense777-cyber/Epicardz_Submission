@@ -217,11 +217,47 @@ during the real cutover.
 
 ---
 
-## 4. Phase 2 — Port the backend to DynamoDB + S3
+## 4. Phase 2 — Port the backend to DynamoDB + S3 ✅ Done
 
 This is the core rewrite. Scope: `backend/server/db.ts`,
 `backend/server/storage.ts`, `backend/server/routers.ts` (call sites only,
 not the validation logic), and `backend/server/lambda.ts`.
+
+**Update:** implemented, deployed, and verified end-to-end against the real
+AWS resources (not local mocks). All three forms (buyer, seller, fanatics)
+were submitted through the live API Gateway URL; confirmed via direct
+inspection that each wrote a correct DynamoDB item (native lists/booleans,
+no base64), uploaded a real PDF to S3, uploaded photos/signature to S3 as
+proper keys, and sent a real email through SES to
+`mikocollectibles@gmail.com` (confirmed in CloudWatch Logs). Test data was
+deleted afterward - the tables are empty again.
+
+Two things came up during implementation that aren't in the original plan
+sketch below:
+
+- **pdfkit + esbuild bundling bug:** pdfkit reads its font-metric (`.afm`)
+  files from disk at a path relative to its own package directory. esbuild
+  flattening everything into one file breaks that lookup (`ENOENT` at
+  runtime). Fixed via a `commandHooks.afterBundling` hook in
+  `infra/lib/api-stack.ts` that copies the real `.afm` files next to the
+  bundle (see `infra/scripts/copy-pdfkit-data.js`) - deliberately not using
+  `NodejsFunction`'s `bundling.nodeModules` option, since that triggers a
+  local `npm ci` during bundling that hits Windows' PowerShell script
+  execution policy in this environment.
+- **SES sandbox mode is not actually a blocker here.** Every email in this
+  app goes to one fixed address (`ADMIN_EMAIL`), never to the form
+  submitter. Verifying that one recipient address in SES (one-time, via
+  `aws sesv2 create-email-identity` + clicking the confirmation email) is
+  enough - sandbox's 200-email/day cap is nowhere near this app's volume
+  per §9. Requesting full production access is still worth doing eventually
+  for headroom, but it's not required for correctness the way §4.6 assumed.
+
+`db.ts`/`storage.ts`/`emailService.ts`/`routers.ts`/`lambda.ts` all ended up
+close to the sketches below, with one structural difference: signature and
+item photos are uploaded to S3 *before* the DynamoDB insert (so their S3
+keys can be included in the same write), while PDF generation still runs
+off the original base64 the client sent - no round-trip through S3 needed
+just to render the PDF.
 
 ### 4.1 DynamoDB schema (already provisioned in `infra/lib/data-stack.ts`)
 

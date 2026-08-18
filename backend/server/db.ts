@@ -1,5 +1,7 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { InsertUser, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
@@ -89,4 +91,76 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// --- Form submissions (DynamoDB) ---
+//
+// Three tables (BuyerSubmissions, SellerSubmissions, FanaticsSubmissions),
+// provisioned in infra/lib/data-stack.ts. Table names come from env vars
+// wired up in infra/lib/api-stack.ts - never hardcoded.
+
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+type SubmissionTableEnvVar =
+  | "BUYER_SUBMISSIONS_TABLE"
+  | "SELLER_SUBMISSIONS_TABLE"
+  | "FANATICS_SUBMISSIONS_TABLE";
+
+function submissionTableName(envVar: SubmissionTableEnvVar): string {
+  const name = process.env[envVar];
+  if (!name) {
+    throw new Error(`${envVar} environment variable is not set`);
+  }
+  return name;
+}
+
+async function insertSubmission(
+  envVar: SubmissionTableEnvVar,
+  item: Record<string, unknown>
+): Promise<void> {
+  await ddb.send(
+    new PutCommand({
+      TableName: submissionTableName(envVar),
+      Item: { ...item, recordType: "SUBMISSION" },
+    })
+  );
+}
+
+async function setSubmissionPdfUrl(
+  envVar: SubmissionTableEnvVar,
+  submissionId: string,
+  pdfUrl: string
+): Promise<void> {
+  await ddb.send(
+    new UpdateCommand({
+      TableName: submissionTableName(envVar),
+      Key: { submissionId },
+      UpdateExpression: "SET pdfUrl = :pdfUrl",
+      ExpressionAttributeValues: { ":pdfUrl": pdfUrl },
+    })
+  );
+}
+
+export async function insertBuyerSubmission(item: Record<string, unknown>): Promise<void> {
+  await insertSubmission("BUYER_SUBMISSIONS_TABLE", item);
+}
+
+export async function setBuyerSubmissionPdfUrl(submissionId: string, pdfUrl: string): Promise<void> {
+  await setSubmissionPdfUrl("BUYER_SUBMISSIONS_TABLE", submissionId, pdfUrl);
+}
+
+export async function insertSellerSubmission(item: Record<string, unknown>): Promise<void> {
+  await insertSubmission("SELLER_SUBMISSIONS_TABLE", item);
+}
+
+export async function setSellerSubmissionPdfUrl(submissionId: string, pdfUrl: string): Promise<void> {
+  await setSubmissionPdfUrl("SELLER_SUBMISSIONS_TABLE", submissionId, pdfUrl);
+}
+
+export async function insertFanaticsSubmission(item: Record<string, unknown>): Promise<void> {
+  await insertSubmission("FANATICS_SUBMISSIONS_TABLE", item);
+}
+
+export async function setFanaticsSubmissionPdfUrl(submissionId: string, pdfUrl: string): Promise<void> {
+  await setSubmissionPdfUrl("FANATICS_SUBMISSIONS_TABLE", submissionId, pdfUrl);
+}
+
+// TODO: add admin read queries (Phase 3) here as your schema grows.

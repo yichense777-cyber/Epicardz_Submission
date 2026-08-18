@@ -12,6 +12,16 @@ vi.mock("./sellerPdfGenerator", () => ({
   generateSellerPDF: vi.fn().mockResolvedValue(Buffer.from("mock-pdf-content")),
 }));
 
+vi.mock("./db", () => ({
+  insertSellerSubmission: vi.fn().mockResolvedValue(undefined),
+  setSellerSubmissionPdfUrl: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("./storage", () => ({
+  storagePut: vi.fn().mockResolvedValue({ key: "mock-pdf-key.pdf" }),
+  storagePutBase64: vi.fn().mockResolvedValue("mock-photo-key.jpg"),
+}));
+
 function createPublicContext(): TrpcContext {
   return {
     user: null,
@@ -60,8 +70,8 @@ describe("forms.submitSellerForm", () => {
 
     expect(result).toHaveProperty("success", true);
     expect(result).toHaveProperty("submissionId");
-    expect(typeof result.submissionId).toBe("number");
-    expect(result.submissionId).toBeGreaterThan(0);
+    expect(typeof result.submissionId).toBe("string");
+    expect(result.submissionId.length).toBeGreaterThan(0);
   });
 
   it("accepts seller form with optional fields omitted", async () => {

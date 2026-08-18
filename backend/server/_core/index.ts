@@ -1,21 +1,16 @@
 import "dotenv/config";
-import express from "express";
 import { createServer } from "http";
 import net from "net";
-import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { registerOAuthRoutes } from "./oauth";
-import { appRouter } from "../routers";
-import { createContext } from "./context";
+import { createApp } from "./app";
 
-// NOTE: this file runs the API server standalone. The frontend is now a
+// NOTE: this file runs the local dev server standalone. The frontend is a
 // separate Vite package (see /frontend) with its own dev server, proxying
 // /api requests here in dev (see frontend/vite.config.ts) and calling the
 // deployed API Gateway URL in production. This server no longer serves any
 // frontend assets itself.
 //
-// Phase 2 will additionally wrap this Express app for AWS Lambda via
-// serverless-http so it can run behind API Gateway without a change to the
-// route logic below.
+// lambda.ts wraps the same createApp() Express app for AWS Lambda via
+// serverless-http, so the route logic in app.ts only exists once.
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -37,21 +32,8 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
-  const app = express();
+  const app = createApp();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
-  // OAuth callback under /api/oauth/callback
-  registerOAuthRoutes(app);
-  // tRPC API
-  app.use(
-    "/api/trpc",
-    createExpressMiddleware({
-      router: appRouter,
-      createContext,
-    })
-  );
   const preferredPort = parseInt(process.env.PORT || "3000");
   const port = await findAvailablePort(preferredPort);
 

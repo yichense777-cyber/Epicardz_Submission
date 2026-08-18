@@ -1,31 +1,13 @@
-import nodemailer from "nodemailer";
+import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+// MailComposer only builds a raw MIME message in memory - no SMTP transport
+// involved. SES's Simple content type has no attachment support, so raw
+// MIME + SES's Content.Raw is the standard way to send attachments via SES.
+import MailComposer from "nodemailer/lib/mail-composer";
 
-const SMTP_HOST = process.env.SMTP_HOST || "";
-const SMTP_PORT = parseInt(process.env.SMTP_PORT || "587", 10);
-const SMTP_USER = process.env.SMTP_USER || "";
-const SMTP_PASSWORD = process.env.SMTP_PASSWORD || "";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "";
+const SES_FROM_ADDRESS = process.env.SES_FROM_ADDRESS || "";
 
-let transporter: nodemailer.Transporter | null = null;
-
-function getTransporter() {
-  if (!transporter) {
-    if (!SMTP_HOST || !SMTP_USER || !SMTP_PASSWORD) {
-      throw new Error("Email configuration is missing. Please configure SMTP settings.");
-    }
-
-    transporter = nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: false, // true for 465, false for other ports
-      auth: {
-        user: SMTP_USER,
-        pass: SMTP_PASSWORD,
-      },
-    });
-  }
-  return transporter;
-}
+const ses = new SESv2Client({});
 
 export interface EmailOptions {
   to: string;
@@ -39,18 +21,38 @@ export interface EmailOptions {
   }>;
 }
 
-export async function sendEmail(options: EmailOptions): Promise<boolean> {
-  try {
-    const transport = getTransporter();
-    
-    await transport.sendMail({
-      from: `"Epicardz" <${SMTP_USER}>`,
+function buildRawMessage(options: EmailOptions): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    new MailComposer({
+      from: `"Epicardz" <${SES_FROM_ADDRESS}>`,
       to: options.to,
       subject: options.subject,
       text: options.text,
       html: options.html,
       attachments: options.attachments,
-    });
+    })
+      .compile()
+      .build((error, message) => {
+        if (error) reject(error);
+        else resolve(message);
+      });
+  });
+}
+
+export async function sendEmail(options: EmailOptions): Promise<boolean> {
+  try {
+    if (!SES_FROM_ADDRESS) {
+      throw new Error("Email configuration is missing. SES_FROM_ADDRESS is not set.");
+    }
+
+    const rawMessage = await buildRawMessage(options);
+    await ses.send(
+      new SendEmailCommand({
+        FromEmailAddress: SES_FROM_ADDRESS,
+        Destination: { ToAddresses: [options.to] },
+        Content: { Raw: { Data: rawMessage } },
+      })
+    );
 
     console.log(`[Email] Successfully sent email to ${options.to}`);
     return true;
@@ -79,7 +81,7 @@ export async function sendFormSubmissionEmail(
     signatureRequired: string;
     items: Array<{ name: string; price: string }>;
     notes?: string;
-    submissionId: number;
+    submissionId: string;
   },
   pdfBuffer: Buffer
 ): Promise<boolean> {
@@ -146,19 +148,6 @@ export async function sendFormSubmissionEmail(
   });
 }
 
-// Test function to verify SMTP configuration
-export async function testEmailConnection(): Promise<boolean> {
-  try {
-    const transport = getTransporter();
-    await transport.verify();
-    console.log("[Email] SMTP connection verified successfully");
-    return true;
-  } catch (error) {
-    console.error("[Email] SMTP connection failed:", error);
-    return false;
-  }
-}
-
 export async function sendSellerFormSubmissionEmail(
   formData: {
     firstName: string;
@@ -176,7 +165,7 @@ export async function sendSellerFormSubmissionEmail(
     paymentAddress: string;
     items: Array<{ name: string; price: string }>;
     notes?: string;
-    submissionId: number;
+    submissionId: string;
     itemPhotos: string[]; // Array of base64 data URLs
   },
   pdfBuffer: Buffer
@@ -282,7 +271,7 @@ export interface FanaticsFormEmailData {
   shippingTrackingNumber: string;
   payoutMethod: string;
   paymentInfo: string;
-  submissionId: number;
+  submissionId: string;
   itemPhotos?: string[]; // Array of base64 data URLs
 }
 

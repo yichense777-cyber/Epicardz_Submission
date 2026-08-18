@@ -18,7 +18,7 @@ interface FanaticsFormData {
   shippingTrackingNumber: string;
   payoutMethod: string;
   paymentInfo: string;
-  submissionId: number;
+  submissionId: string;
 }
 
 export async function generateFanaticsPDF(data: FanaticsFormData): Promise<Buffer> {

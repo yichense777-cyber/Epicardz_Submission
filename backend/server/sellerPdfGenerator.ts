@@ -18,7 +18,7 @@ export interface SellerFormData {
   itemPhotos: string[]; // Array of base64 data URLs
   notes?: string;
   signatureDataUrl?: string;
-  submissionId: number;
+  submissionId: string;
 }
 
 export function generateSellerPDF(data: SellerFormData): Promise<Buffer> {

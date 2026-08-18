@@ -32,6 +32,7 @@ const apiStack = new ApiStack(app, "Epicardz-Api", {
   filesBucket: storageStack.filesBucket,
   userPool: authStack.userPool,
   userPoolClient: authStack.userPoolClient,
+  hostedZone: dnsStack.hostedZone,
 });
 
 new FrontendStack(app, "Epicardz-Frontend", {

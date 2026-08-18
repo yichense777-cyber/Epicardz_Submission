@@ -7,9 +7,24 @@ import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambdaNode from "aws-cdk-lib/aws-lambda-nodejs";
 import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as route53 from "aws-cdk-lib/aws-route53";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as ses from "aws-cdk-lib/aws-ses";
 import { Construct } from "constructs";
 import * as path from "path";
+
+const SES_FROM_ADDRESS = "noreply@epicardz.com";
+const ADMIN_EMAIL = "mikocollectibles@gmail.com";
+
+// pdfkit reads its font-metric (.afm) files from disk relative to its own
+// package directory - resolved once here (at synth time) so the bundling
+// hook below can copy the real files regardless of the esbuild output path.
+const PDFKIT_DATA_DIR = path.join(
+  path.dirname(require.resolve("pdfkit/package.json")),
+  "js",
+  "data"
+);
+const COPY_PDFKIT_DATA_SCRIPT = path.join(__dirname, "..", "scripts", "copy-pdfkit-data.js");
 
 export interface ApiStackProps extends cdk.StackProps {
   buyerSubmissionsTable: dynamodb.Table;
@@ -18,6 +33,7 @@ export interface ApiStackProps extends cdk.StackProps {
   filesBucket: s3.Bucket;
   userPool: cognito.UserPool;
   userPoolClient: cognito.UserPoolClient;
+  hostedZone: route53.IHostedZone;
 }
 
 /**
@@ -43,6 +59,12 @@ export class ApiStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
 
+    // Verifies the epicardz.com domain with SES and writes the DKIM CNAME
+    // records into the Route 53 zone automatically - no manual DNS step.
+    new ses.EmailIdentity(this, "EpicardzEmailIdentity", {
+      identity: ses.Identity.publicHostedZone(props.hostedZone),
+    });
+
     this.apiFn = new lambdaNode.NodejsFunction(this, "ApiFunction", {
       functionName: "epicardz-api",
       entry: path.join(__dirname, "..", "..", "backend", "server", "lambda.ts"),
@@ -53,6 +75,23 @@ export class ApiStack extends cdk.Stack {
       bundling: {
         minify: true,
         sourceMap: true,
+        // esbuild flattens pdfkit into the single output file, which
+        // breaks its runtime lookup of the .afm font-metric files (ENOENT).
+        // Copy the real files alongside the bundle instead of trying to
+        // install pdfkit as a real node_modules package (that path needs a
+        // local `npm ci` during bundling, which hits Windows' PowerShell
+        // script execution policy in this environment).
+        commandHooks: {
+          afterBundling(_inputDir: string, outputDir: string): string[] {
+            return [`node "${COPY_PDFKIT_DATA_SCRIPT}" "${PDFKIT_DATA_DIR}" "${outputDir}"`];
+          },
+          beforeBundling(): string[] {
+            return [];
+          },
+          beforeInstall(): string[] {
+            return [];
+          },
+        },
       },
       environment: {
         BUYER_SUBMISSIONS_TABLE: props.buyerSubmissionsTable.tableName,
@@ -61,10 +100,10 @@ export class ApiStack extends cdk.Stack {
         FILES_BUCKET: props.filesBucket.bucketName,
         COGNITO_USER_POOL_ID: props.userPool.userPoolId,
         COGNITO_CLIENT_ID: props.userPoolClient.userPoolClientId,
-        // SES_FROM_ADDRESS and ADMIN_EMAIL are plain (non-secret) env vars -
-        // email goes through SES via the IAM grant below, no SMTP
-        // credentials to manage. Set post-deploy once the SES identity is
-        // verified; see the migration plan §4.6/§8.
+        // Plain (non-secret) env vars - email goes through SES via the IAM
+        // grant below, no SMTP credentials to manage.
+        SES_FROM_ADDRESS,
+        ADMIN_EMAIL,
       },
     });
 

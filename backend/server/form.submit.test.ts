@@ -2,6 +2,26 @@ import { describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 
+vi.mock("./db", () => ({
+  insertBuyerSubmission: vi.fn().mockResolvedValue(undefined),
+  setBuyerSubmissionPdfUrl: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("./storage", () => ({
+  storagePut: vi.fn().mockResolvedValue({ key: "mock-pdf-key.pdf" }),
+  storagePutBase64: vi.fn().mockResolvedValue("mock-signature-key.png"),
+}));
+
+vi.mock("./pdfGenerator", () => ({
+  generatePDFBuffer: vi.fn().mockResolvedValue(Buffer.from("mock-pdf-content")),
+}));
+
+vi.mock("./emailService", () => ({
+  sendFormSubmissionEmail: vi.fn().mockResolvedValue(true),
+}));
+
+const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
 function createPublicContext(): TrpcContext {
   const ctx: TrpcContext = {
     user: undefined,
@@ -44,9 +64,8 @@ describe("form.submit", () => {
 
     expect(result).toMatchObject({
       success: true,
-      submissionId: expect.any(Number),
+      submissionId: expect.stringMatching(ULID_PATTERN),
     });
-    expect(result.submissionId).toBeGreaterThan(0);
   });
 
   it("successfully submits international form with customs value", async () => {
@@ -76,7 +95,7 @@ describe("form.submit", () => {
 
     expect(result).toMatchObject({
       success: true,
-      submissionId: expect.any(Number),
+      submissionId: expect.stringMatching(ULID_PATTERN),
     });
   });
 
@@ -101,7 +120,7 @@ describe("form.submit", () => {
       })
     ).resolves.toMatchObject({
       success: true,
-      submissionId: expect.any(Number),
+      submissionId: expect.stringMatching(ULID_PATTERN),
     });
     // Note: Frontend validation prevents this, but backend still accepts it
     // In production, you might want to add backend validation for agreedToTerms

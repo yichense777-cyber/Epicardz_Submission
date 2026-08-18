@@ -20,7 +20,7 @@ interface BuyerFormData {
   items: Array<{ name: string; price: string }>;
   notes?: string;
   signature: string;
-  submissionId: number;
+  submissionId: string;
 }
 
 interface SellerFormData {
@@ -42,7 +42,7 @@ interface SellerFormData {
   itemPhotos?: string[];
   notes?: string;
   signature: string;
-  submissionId: number;
+  submissionId: string;
 }
 
 interface FanaticsFormData {
@@ -57,7 +57,7 @@ interface FanaticsFormData {
   shippingTrackingNumber: string;
   payoutMethod: string;
   paymentInfo: string;
-  submissionId?: number;
+  submissionId?: string;
 }
 
 type FormData = BuyerFormData | SellerFormData | FanaticsFormData;

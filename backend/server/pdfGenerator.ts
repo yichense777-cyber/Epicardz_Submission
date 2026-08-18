@@ -20,7 +20,7 @@ interface FormData {
   items: Array<{ name: string; price: string }>;
   notes?: string;
   signature?: string;
-  submissionId: number;
+  submissionId: string;
 }
 
 export async function generatePDFBuffer(data: FormData): Promise<Buffer> {
